@@ -42,6 +42,7 @@ function draw() {
     p[i + j] = (p[i + j] - 128) * c + 128 + b;
   }
   ctx.putImageData(d, 0, 0);
+  drawSuit(ctx, cv.width, cv.height);
   result = cv.toDataURL('image/jpeg', .95);
   update();
 }
@@ -53,6 +54,7 @@ $('photo').onchange = async e => {
   if (!c) return;
   base = c; orig = canvas(c.width, c.height); orig.getContext('2d').drawImage(c, 0, 0); ox = oy = 0;
   $('zoom').value = 1; $('tilt').value = 0; $('light').value = 0; $('contrast').value = 1;
+  resetSuit();
   $('editor').hidden = false; draw();
 };
 ['zoom', 'tilt', 'light', 'contrast'].forEach(id => $(id).oninput = draw);

@@ -25,6 +25,10 @@
     <label class="row"><input id="guides" type="checkbox" checked> خطوط ضبط الرأس (لا تُطبع)</label>
     <button class="btn" id="toTray">أضف هذا القياس إلى ورقة مختلطة</button> <button class="btn" id="clearTray">فرّغ الورقة</button>
     <button class="btn" id="white">خلفية بيضاء</button>
+    <label>البدلة الرسمية<select id="suit"><option value="">بدون</option><option value="black">رجالي أسود</option><option value="navy">رجالي كحلي</option><option value="gray">رجالي رمادي</option><option value="womanBlack">نسائي أسود</option><option value="womanNavy">نسائي كحلي</option></select></label>
+    <label>حجم البدلة<input id="suitSize" type="range" min="0.6" max="1.6" step=".01" value="1"></label>
+    <label>موضع البدلة أفقياً<input id="suitX" type="range" min="-30" max="30" step=".5" value="0"></label>
+    <label>موضع البدلة عمودياً<input id="suitY" type="range" min="-30" max="30" step=".5" value="0"></label>
     <label>أداة اللمس<select id="tool"><option value="move">تحريك الصورة</option><option value="erase">ممحاة بيضاء</option><option value="restore">استرجاع الممسوح</option></select></label>
     <label>تكبير<input id="zoom" type="range" min="1" max="4" step=".01" value="1"></label>
     <label>تعديل الميلان<input id="tilt" type="range" min="-20" max="20" step=".5" value="0"></label>
@@ -64,6 +68,7 @@
 <div id="printArea"></div>
 <style id="pageStyle"></style>
 <script src="app.js"></script>
+<script src="suits.js"></script>
 <script src="extras.js"></script>
 </body>
 </html>
