@@ -19,3 +19,7 @@ select,input[type=number],input[type=range]{display:block;width:100%;font:inheri
 .sheet{position:relative;background:#fff;margin:10px auto;width:75%;direction:ltr}
 .sheet img{position:absolute}
 dialog{background:#23262b;color:inherit;border:1px solid #777;border-radius:10px;max-width:96vw}
+.doc .slot{background:none;color:inherit;padding:0}
+.slot img{object-fit:contain!important}
+.doc input{margin:0}
+.sheet img.picked{outline:3px solid #e0245e}

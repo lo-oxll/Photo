@@ -30,14 +30,17 @@
 </section>
 
 <section id="docBox" hidden>
-  <label>قياس المستمسك<select id="dsize"><option value="85.6,54">هوية / بطاقة 8.56×5.4</option><option value="125,88">جواز سفر 12.5×8.8</option></select></label>
+  <label class="btn">ارفع كل الوجوه<input id="fronts" type="file" accept="image/*" multiple hidden></label>
+  <label class="btn">ارفع كل الظهور<input id="backs" type="file" accept="image/*" multiple hidden></label>
+  <button class="btn" id="clear">مسح الكل</button>
   <label>إزاحة الظهر أفقياً (مم، الموجب لليمين)<input id="offx" type="number" step="0.5" value="0"></label>
   <label>إزاحة الظهر عمودياً (مم، الموجب للأسفل)<input id="offy" type="number" step="0.5" value="0"></label>
   <div id="docs"></div>
-  <button class="btn" id="addDoc">أضف مستمسك</button>
+  
 </section>
 
 <p id="info" role="status"></p>
+<div id="options"></div>
 <div id="preview"></div>
 <button class="btn main" id="pdf">تنزيل PDF</button>
 
