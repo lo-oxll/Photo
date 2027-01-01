@@ -20,7 +20,10 @@
   <label>عدد الصور<input id="count" type="number" min="1" max="200" value="6"></label>
   <label>سعر الصورة الواحدة (دينار)<input id="photoPrice" type="number" min="0" step="250"></label>
   <div id="editor" hidden>
-    <canvas id="cv"></canvas>
+    <div id="frame"><canvas id="cv"></canvas>
+      <svg id="overlay" viewBox="0 0 100 128" preserveAspectRatio="none" aria-hidden="true"><ellipse cx="50" cy="58" rx="27" ry="39"/><path d="M10 52H90M50 8V118"/></svg></div>
+    <label class="row"><input id="guides" type="checkbox" checked> خطوط ضبط الرأس (لا تُطبع)</label>
+    <button class="btn" id="toTray">أضف هذا القياس إلى ورقة مختلطة</button> <button class="btn" id="clearTray">فرّغ الورقة</button>
     <button class="btn" id="white">خلفية بيضاء</button>
     <label>أداة اللمس<select id="tool"><option value="move">تحريك الصورة</option><option value="erase">ممحاة بيضاء</option><option value="restore">استرجاع الممسوح</option></select></label>
     <label>تكبير<input id="zoom" type="range" min="1" max="4" step=".01" value="1"></label>
@@ -47,6 +50,8 @@
 <p id="total"></p>
 <div id="options"></div>
 <div id="preview"></div>
+<button class="btn main" id="print">طباعة مباشرة</button>
+<button class="btn" id="wipe">حذف صور الزبون</button>
 <button class="btn main" id="pdf">تنزيل PDF</button>
 
 <dialog id="crop">
@@ -56,6 +61,9 @@
 </dialog>
 <script src="lib/jspdf.umd.min.js"></script>
 <script src="lib/seg/selfie_segmentation.js"></script>
+<div id="printArea"></div>
+<style id="pageStyle"></style>
 <script src="app.js"></script>
+<script src="extras.js"></script>
 </body>
 </html>

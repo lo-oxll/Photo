@@ -23,3 +23,15 @@ dialog{background:#23262b;color:inherit;border:1px solid #777;border-radius:10px
 .slot img{object-fit:contain!important}
 .doc input{margin:0}
 .sheet img.picked{outline:3px solid #e0245e}
+#frame{position:relative;width:260px;margin:8px auto}
+#frame #cv{margin:0}
+#overlay{position:absolute;inset:4px;width:252px;height:calc(100% - 8px);pointer-events:none;fill:none;stroke:#0a84ff;stroke-width:.6;stroke-dasharray:2}
+#printArea{display:none}
+@media print{
+ body{margin:0;padding:0;max-width:none;background:#fff}
+ body>*{display:none!important}
+ #printArea{display:block!important}
+ #printArea>div{position:relative;direction:ltr;overflow:hidden;break-after:page}
+ #printArea>div:last-child{break-after:auto}
+ #printArea img{position:absolute}
+}
