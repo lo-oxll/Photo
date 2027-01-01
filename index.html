@@ -3,31 +3,50 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ورقة الهويات</title>
+<title>طاولة المصوّر</title>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <h1>ورقة الهويات</h1>
-  <p>صوّر الوجه ثم الظهر، حدّد الزوايا الأربع، واطبع على A4 بالحجم الحقيقي. صورك تبقى على جهازك.</p>
-  <div class="bar">
-    <label class="btn main">أضف صور<input id="files" type="file" accept="image/*" multiple hidden></label>
-    <button class="btn" id="print" disabled>طباعة / PDF</button>
-    <button class="btn" id="word" disabled>تنزيل Word</button>
+<h1>طاولة المصوّر</h1>
+<nav><button id="tabP" class="on">صور معاملات</button><button id="tabD">استنساخ مستمسكات</button></nav>
+<label>ورقة الطباعة<select id="paper">
+  <option value="210,297">A4</option><option value="148,210">A5</option><option value="105,148">A6</option>
+  <option value="102,152">صور 10×15</option><option value="127,178">صور 13×18</option>
+</select></label>
+
+<section id="photoBox">
+  <label class="btn">اختر الصورة<input id="photo" type="file" accept="image/*" hidden></label>
+  <label>قياس الصورة<select id="psize"><option value="35,45">3.5×4.5</option><option value="30,40">3×4</option><option value="33,42">3.3×4.2</option><option value="40,60">4×6</option></select></label>
+  <label>عدد الصور<input id="count" type="number" min="1" max="200" value="6"></label>
+  <div id="editor" hidden>
+    <canvas id="cv"></canvas>
+    <button class="btn" id="white">خلفية بيضاء</button>
+    <label class="row"><input id="erase" type="checkbox"> ممحاة بيضاء (امسح البقايا بإصبعك)</label>
+    <label>تكبير<input id="zoom" type="range" min="1" max="4" step=".01" value="1"></label>
+    <label>تعديل الميلان<input id="tilt" type="range" min="-20" max="20" step=".5" value="0"></label>
+    <label>الإضاءة<input id="light" type="range" min="-60" max="60" value="0"></label>
+    <label>التباين<input id="contrast" type="range" min="0.7" max="1.5" step=".01" value="1"></label>
   </div>
-</header>
-<ul id="cards"></ul>
-<main id="sheets"></main>
+</section>
+
+<section id="docBox" hidden>
+  <label>قياس المستمسك<select id="dsize"><option value="85.6,54">هوية / بطاقة 8.56×5.4</option><option value="125,88">جواز سفر 12.5×8.8</option></select></label>
+  <div id="docs"></div>
+  <button class="btn" id="addDoc">أضف مستمسك</button>
+</section>
+
+<p id="info" role="status"></p>
+<div id="preview"></div>
+<button class="btn main" id="pdf">تنزيل PDF</button>
+
 <dialog id="crop">
-  <p>اسحب النقاط إلى زوايا البطاقة</p>
-  <canvas id="cv"></canvas>
-  <div class="bar">
-    <button class="btn main" id="ok">قص</button>
-    <button class="btn" id="skip">تخطي</button>
-  </div>
+  <p>اسحب النقاط إلى زوايا المستمسك</p>
+  <canvas id="ccv"></canvas>
+  <button class="btn main" id="ok">قص</button> <button class="btn" id="cancel">إلغاء</button>
 </dialog>
-<script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/selfie_segmentation.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

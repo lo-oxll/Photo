@@ -1,66 +1,148 @@
 const $ = id => document.getElementById(id);
-const W = 1011, H = 638; // 85.6×54mm بدقة 300dpi
-const cards = [], queue = [];
-const cv = $('cv'), ctx = cv.getContext('2d');
-let src = null, pts = [], drag = -1;
-
-$('files').onchange = e => {
-  queue.push(...e.target.files);
-  e.target.value = '';
-  if (!$('crop').open) next();
-};
-
-function next() {
-  const file = queue.shift();
-  if (!file) return $('crop').close();
-  const img = new Image();
-  img.onload = () => {
-    const k = Math.min(1, 1800 / Math.max(img.width, img.height));
-    src = document.createElement('canvas');
-    src.width = img.width * k; src.height = img.height * k;
-    src.getContext('2d').drawImage(img, 0, 0, src.width, src.height);
-    URL.revokeObjectURL(img.src);
-    const s = Math.min(1, Math.min(innerWidth * .88, 700) / src.width, innerHeight * .62 / src.height);
-    cv.width = src.width * s; cv.height = src.height * s;
-    const a = cv.width * .08, b = cv.height * .08;
-    pts = [[a, b], [cv.width - a, b], [cv.width - a, cv.height - b], [a, cv.height - b]];
-    if (!$('crop').open) $('crop').showModal();
-    draw();
-  };
-  img.onerror = () => { alert('تعذر فتح الصورة: ' + file.name); next(); };
-  img.src = URL.createObjectURL(file);
+const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+const size = id => $(id).value.split(',').map(Number);
+const toImg = url => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+async function load(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const i = await toImg(url), k = Math.min(1, 1800 / Math.max(i.width, i.height));
+    const c = canvas(i.width * k, i.height * k);
+    c.getContext('2d').drawImage(i, 0, 0, c.width, c.height);
+    return c;
+  } catch { alert('تعذر فتح الصورة'); }
+  finally { URL.revokeObjectURL(url); }
 }
+
+let mode = 'P', base = null, ox = 0, oy = 0, last = null, result = null;
+const docs = [];
+
+/* ===== صور المعاملات ===== */
+const cv = $('cv'), ctx = cv.getContext('2d', { willReadFrequently: true });
+let matrix;
 
 function draw() {
-  ctx.drawImage(src, 0, 0, cv.width, cv.height);
-  ctx.strokeStyle = ctx.fillStyle = '#ffd54a';
-  ctx.lineWidth = 2;
-  ctx.beginPath(); pts.forEach(p => ctx.lineTo(...p)); ctx.closePath(); ctx.stroke();
-  pts.forEach(p => { ctx.beginPath(); ctx.arc(...p, 9, 0, 7); ctx.fill(); });
+  const [w, h] = size('psize');
+  cv.width = Math.round(w / 25.4 * 300); cv.height = Math.round(h / 25.4 * 300);
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!base) return update();
+  const s = Math.max(cv.width / base.width, cv.height / base.height) * $('zoom').value;
+  ctx.save();
+  ctx.translate(cv.width / 2 + ox, cv.height / 2 + oy);
+  ctx.rotate($('tilt').value * Math.PI / 180);
+  ctx.scale(s, s);
+  ctx.translate(-base.width / 2, -base.height / 2);
+  matrix = ctx.getTransform();
+  ctx.drawImage(base, 0, 0);
+  ctx.restore();
+  const d = ctx.getImageData(0, 0, cv.width, cv.height), p = d.data;
+  const b = +$('light').value, c = +$('contrast').value;
+  for (let i = 0; i < p.length; i += 4) for (let j = 0; j < 3; j++) {
+    if (p[i] > 250 && p[i + 1] > 250 && p[i + 2] > 250) break; // يبقى الأبيض أبيض
+    p[i + j] = (p[i + j] - 128) * c + 128 + b;
+  }
+  ctx.putImageData(d, 0, 0);
+  result = cv.toDataURL('image/jpeg', .95);
+  update();
 }
 
-const pos = e => {
-  const r = cv.getBoundingClientRect();
-  return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height];
+$('photo').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  const c = await load(f);
+  if (!c) return;
+  base = c; ox = oy = 0;
+  $('zoom').value = 1; $('tilt').value = 0; $('light').value = 0; $('contrast').value = 1;
+  $('editor').hidden = false; draw();
 };
-cv.onpointerdown = e => {
-  const [x, y] = pos(e);
-  const d = pts.map(p => Math.hypot(p[0] - x, p[1] - y));
-  drag = d.indexOf(Math.min(...d));
-  cv.setPointerCapture(e.pointerId);
-};
-cv.onpointermove = e => {
-  if (drag < 0) return;
-  const [x, y] = pos(e);
-  pts[drag] = [Math.max(0, Math.min(cv.width, x)), Math.max(0, Math.min(cv.height, y))];
-  draw();
-};
-cv.onpointerup = cv.onpointercancel = () => drag = -1;
+['zoom', 'tilt', 'light', 'contrast'].forEach(id => $(id).oninput = draw);
 
-// تصحيح المنظور: مصفوفة تحويل من مستطيل الناتج إلى الزوايا المحددة
-function homography(q) {
-  const from = [[0, 0], [W, 0], [W, H], [0, H]], m = [];
-  from.forEach(([x, y], i) => {
+function move(e) {
+  const r = cv.getBoundingClientRect(), k = cv.width / r.width;
+  const x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k;
+  if ($('erase').checked) {
+    const q = matrix.inverse().transformPoint({ x, y }), g = base.getContext('2d');
+    g.fillStyle = '#fff'; g.beginPath();
+    g.arc(q.x, q.y, cv.width * .04 / Math.hypot(matrix.a, matrix.b), 0, 7); g.fill();
+  } else if (last) { ox += x - last[0]; oy += y - last[1]; }
+  last = [x, y]; draw();
+}
+cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); last = null; move(e); };
+cv.onpointermove = e => { if (cv.hasPointerCapture(e.pointerId)) move(e); };
+
+$('white').onclick = async () => {
+  const btn = $('white'), src = base;
+  btn.disabled = true; btn.textContent = 'جاري العزل…';
+  try {
+    const seg = new SelfieSegmentation({ locateFile: f => 'https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/' + f });
+    seg.setOptions({ modelSelection: 0 });
+    let mask;
+    seg.onResults(r => mask = r.segmentationMask);
+    await seg.send({ image: src });
+    const cut = canvas(src.width, src.height), g = cut.getContext('2d');
+    g.drawImage(mask, 0, 0, cut.width, cut.height);
+    g.globalCompositeOperation = 'source-in'; g.drawImage(src, 0, 0);
+    g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, cut.width, cut.height);
+    g.globalCompositeOperation = 'source-over';
+    base = cut; seg.close(); draw();
+  } catch { alert('تعذر عزل الخلفية، تأكد من الإنترنت.'); }
+  btn.disabled = false; btn.textContent = 'خلفية بيضاء';
+};
+
+/* ===== المستمسكات ===== */
+function renderDocs() {
+  $('docs').replaceChildren(...docs.map((d, n) => {
+    const row = document.createElement('div'); row.className = 'doc';
+    ['front', 'back'].forEach(side => {
+      const l = document.createElement('label'); l.className = 'slot';
+      l.innerHTML = (d[side] ? `<img src="${d[side]}" alt="">` : (side === 'front' ? 'الوجه' : 'الظهر')) + '<input type="file" accept="image/*" hidden>';
+      l.querySelector('input').onchange = async e => {
+        const c = e.target.files[0] && await load(e.target.files[0]);
+        if (c) openCrop(c, url => { d[side] = url; renderDocs(); });
+      };
+      row.append(l);
+    });
+    const num = document.createElement('label');
+    num.innerHTML = `عدد النسخ<input type="number" min="1" max="100" value="${d.copies}">`;
+    num.querySelector('input').oninput = e => { d.copies = Math.min(100, Math.max(1, +e.target.value || 1)); update(); };
+    const del = document.createElement('button'); del.className = 'btn'; del.textContent = 'حذف';
+    del.onclick = () => { docs.splice(n, 1); renderDocs(); };
+    row.append(num, del);
+    return row;
+  }));
+  update();
+}
+$('addDoc').onclick = () => { docs.push({ copies: 1 }); renderDocs(); };
+
+/* ===== القص وتعديل الميلان ===== */
+const ccv = $('ccv'), cc = ccv.getContext('2d');
+let src, pts, drag, done;
+function openCrop(c, cb) {
+  src = c; done = cb;
+  const s = Math.min(1, innerWidth * .82 / c.width, innerHeight * .6 / c.height);
+  ccv.width = c.width * s; ccv.height = c.height * s;
+  const a = ccv.width * .08, b = ccv.height * .08, X = ccv.width - a, Y = ccv.height - b;
+  pts = [[a, b], [X, b], [X, Y], [a, Y]];
+  $('crop').showModal(); drawCrop();
+}
+function drawCrop() {
+  cc.drawImage(src, 0, 0, ccv.width, ccv.height);
+  cc.strokeStyle = cc.fillStyle = '#ffd54a'; cc.lineWidth = 2;
+  cc.beginPath(); pts.forEach(p => cc.lineTo(...p)); cc.closePath(); cc.stroke();
+  pts.forEach(p => { cc.beginPath(); cc.arc(...p, 9, 0, 7); cc.fill(); });
+}
+const at = e => {
+  const r = ccv.getBoundingClientRect();
+  return [(e.clientX - r.left) * ccv.width / r.width, (e.clientY - r.top) * ccv.height / r.height];
+};
+ccv.onpointerdown = e => {
+  const [x, y] = at(e), d = pts.map(p => Math.hypot(p[0] - x, p[1] - y));
+  drag = d.indexOf(Math.min(...d)); ccv.setPointerCapture(e.pointerId);
+};
+ccv.onpointermove = e => { if (ccv.hasPointerCapture(e.pointerId)) { pts[drag] = at(e); drawCrop(); } };
+
+function homography(q, W, H) {
+  const m = [];
+  [[0, 0], [W, 0], [W, H], [0, H]].forEach(([x, y], i) => {
     const [u, v] = q[i];
     m.push([x, y, 1, 0, 0, 0, -u * x, -u * y, u], [0, 0, 0, x, y, 1, -v * x, -v * y, v]);
   });
@@ -75,97 +157,82 @@ function homography(q) {
   }
   return m.map((row, i) => row[8] / row[i]);
 }
-
-function warp() {
-  const s = src.width / cv.width;
-  const h = homography(pts.map(p => [p[0] * s, p[1] * s]));
-  const sd = src.getContext('2d').getImageData(0, 0, src.width, src.height);
-  const out = document.createElement('canvas'); out.width = W; out.height = H;
-  const oc = out.getContext('2d'), od = oc.createImageData(W, H);
+$('ok').onclick = () => {
+  const [mw, mh] = size('dsize'), W = Math.round(mw / 25.4 * 300), H = Math.round(mh / 25.4 * 300);
+  const s = src.width / ccv.width, h = homography(pts.map(p => [p[0] * s, p[1] * s]), W, H);
+  const sd = src.getContext('2d').getImageData(0, 0, src.width, src.height).data;
+  const out = canvas(W, H), g = out.getContext('2d'), od = g.createImageData(W, H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const z = h[6] * x + h[7] * y + 1;
     const u = Math.max(0, Math.min(src.width - 1, Math.round((h[0] * x + h[1] * y + h[2]) / z)));
     const v = Math.max(0, Math.min(src.height - 1, Math.round((h[3] * x + h[4] * y + h[5]) / z)));
     const i = (v * src.width + u) * 4;
-    od.data.set(sd.data.subarray(i, i + 4), (y * W + x) * 4);
+    od.data.set(sd.subarray(i, i + 4), (y * W + x) * 4);
   }
-  oc.putImageData(od, 0, 0);
-  return out.toDataURL('image/jpeg', .92);
-}
-
-$('ok').onclick = () => { cards.push(warp()); render(); next(); };
-$('skip').onclick = next;
-$('crop').oncancel = () => queue.length = 0;
-
-function flip(url, done) {
-  const img = new Image();
-  img.onload = () => {
-    const c = document.createElement('canvas'); c.width = W; c.height = H;
-    const x = c.getContext('2d');
-    x.translate(W, H); x.rotate(Math.PI); x.drawImage(img, 0, 0);
-    done(c.toDataURL('image/jpeg', .92));
-  };
-  img.src = url;
-}
-
-function render() {
-  $('cards').replaceChildren(...cards.map((url, i) => {
-    const li = document.createElement('li'), img = new Image(), bar = document.createElement('div');
-    img.src = url; img.alt = 'بطاقة ' + (i + 1);
-    const add = (text, fn) => {
-      const b = document.createElement('button');
-      b.textContent = text; b.onclick = fn; bar.append(b);
-    };
-    add('قدّم', () => { if (i) { [cards[i - 1], cards[i]] = [cards[i], cards[i - 1]]; render(); } });
-    add('اقلب', () => flip(url, u => { cards[i] = u; render(); }));
-    add('حذف', () => { cards.splice(i, 1); render(); });
-    li.append(img, bar);
-    return li;
-  }));
-  const sheets = [];
-  for (let p = 0; p < cards.length; p += 10) {
-    const page = document.createElement('section');
-    page.className = 'sheet';
-    cards.slice(p, p + 10).forEach((url, i) => {
-      const img = new Image(); img.src = url; img.alt = '';
-      // الأولى يمين (الوجه) والثانية يسارها (الظهر)
-      img.style.left = (i % 2 ? 16.4 : 108) / 210 * 100 + '%';
-      img.style.top = (8 + Math.floor(i / 2) * 57) / 297 * 100 + '%';
-      page.append(img);
-    });
-    sheets.push(page);
-  }
-  $('sheets').replaceChildren(...sheets);
-  $('print').disabled = $('word').disabled = !cards.length;
-}
-
-$('print').onclick = () => print();
-
-$('word').onclick = async () => {
-  if (!window.docx) return alert('مكتبة الوورد لم تُحمّل، تأكد من الإنترنت.');
-  const { Document, Packer, Paragraph, ImageRun, TextRun, AlignmentType } = docx;
-  const pic = url => new ImageRun({
-    data: Uint8Array.from(atob(url.split(',')[1]), c => c.charCodeAt(0)),
-    transformation: { width: 323.5, height: 204.1 }
-  });
-  const rows = [];
-  for (let i = 0; i < cards.length; i += 2) {
-    const runs = cards[i + 1]
-      ? [pic(cards[i + 1]), new TextRun('     '), pic(cards[i])]
-      : [pic(cards[i])];
-    rows.push(new Paragraph({
-      children: runs, alignment: AlignmentType.CENTER,
-      spacing: { after: 110 }, pageBreakBefore: i > 0 && i % 10 === 0
-    }));
-  }
-  const m = 340;
-  const doc = new Document({ sections: [{
-    properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: m, bottom: m, left: m, right: m } } },
-    children: rows
-  }] });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(await Packer.toBlob(doc));
-  a.download = 'id-sheet.docx';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  g.putImageData(od, 0, 0);
+  $('crop').close(); done(out.toDataURL('image/jpeg', .92));
 };
+$('cancel').onclick = () => $('crop').close();
+
+/* ===== ترتيب الورقة ===== */
+function layout() {
+  const [pw, ph] = size('paper'), [w, h] = size(mode === 'P' ? 'psize' : 'dsize'), m = 4, g = 2;
+  const cols = Math.floor((pw - 2 * m + g) / (w + g)), rows = Math.floor((ph - 2 * m + g) / (h + g));
+  const left = (pw - cols * (w + g) + g) / 2, top = (ph - rows * (h + g) + g) / 2;
+  const per = cols * rows, pages = [];
+  const pos = i => ({ x: left + (cols - 1 - i % cols) * (w + g), y: top + Math.floor(i / cols) * (h + g) });
+  if (!per) return { per, pages, pw, ph, w, h };
+  if (mode === 'P') {
+    const n = Math.min(200, Math.max(0, +$('count').value || 0));
+    if (base) for (let i = 0; i < n; i += per)
+      pages.push(Array.from({ length: Math.min(per, n - i) }, (_, j) => ({ img: result, ...pos(j) })));
+  } else {
+    const all = docs.filter(d => d.front).flatMap(d => Array(d.copies).fill(d));
+    for (let i = 0; i < all.length; i += per) {
+      const group = all.slice(i, i + per);
+      pages.push(group.map((d, j) => ({ img: d.front, ...pos(j) })));
+      // صفحة الظهر معكوسة أفقياً حتى يقع كل ظهر خلف وجهه
+      if (all.some(d => d.back))
+        pages.push(group.map((d, j) => ({ img: d.back, x: pw - pos(j).x - w, y: pos(j).y })).filter(c => c.img));
+    }
+  }
+  return { per, pages, pw, ph, w, h };
+}
+
+function update() {
+  const { per, pages, pw, ph, w, h } = layout();
+  $('info').textContent = per ? `الورقة تتسع ${per} ${mode === 'P' ? 'صورة' : 'مستمسك'}، عدد الصفحات ${pages.length}` : 'القياس أكبر من الورقة، اختر ورقة أكبر.';
+  $('pdf').disabled = !pages.length;
+  $('preview').replaceChildren(...pages.slice(0, 4).map(cells => {
+    const s = document.createElement('div'); s.className = 'sheet'; s.style.aspectRatio = pw + '/' + ph;
+    cells.forEach(c => {
+      const i = new Image(); i.src = c.img; i.alt = '';
+      Object.assign(i.style, { left: c.x / pw * 100 + '%', top: c.y / ph * 100 + '%', width: w / pw * 100 + '%', height: h / ph * 100 + '%' });
+      s.append(i);
+    });
+    return s;
+  }));
+}
+
+$('pdf').onclick = () => {
+  if (!window.jspdf) return alert('مكتبة PDF لم تُحمّل، تأكد من الإنترنت.');
+  const { pages, pw, ph, w, h } = layout();
+  const doc = new jspdf.jsPDF({ unit: 'mm', format: [pw, ph] });
+  pages.forEach((cells, n) => {
+    if (n) doc.addPage([pw, ph]);
+    cells.forEach(c => doc.addImage(c.img, 'JPEG', c.x, c.y, w, h));
+  });
+  doc.save(mode === 'P' ? 'photos.pdf' : 'documents.pdf');
+};
+
+function setMode(m) {
+  mode = m;
+  $('photoBox').hidden = m !== 'P'; $('docBox').hidden = m !== 'D';
+  $('tabP').className = m === 'P' ? 'on' : ''; $('tabD').className = m === 'D' ? 'on' : '';
+  update();
+}
+$('tabP').onclick = () => setMode('P');
+$('tabD').onclick = () => setMode('D');
+$('paper').onchange = $('count').oninput = $('dsize').onchange = update;
+$('psize').onchange = draw;
+docs.push({ copies: 1 }); renderDocs();
