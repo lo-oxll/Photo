@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>طاولة المصوّر</title>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -22,7 +21,7 @@
   <div id="editor" hidden>
     <canvas id="cv"></canvas>
     <button class="btn" id="white">خلفية بيضاء</button>
-    <label class="row"><input id="erase" type="checkbox"> ممحاة بيضاء (امسح البقايا بإصبعك)</label>
+    <label>أداة اللمس<select id="tool"><option value="move">تحريك الصورة</option><option value="erase">ممحاة بيضاء</option><option value="restore">استرجاع الممسوح</option></select></label>
     <label>تكبير<input id="zoom" type="range" min="1" max="4" step=".01" value="1"></label>
     <label>تعديل الميلان<input id="tilt" type="range" min="-20" max="20" step=".5" value="0"></label>
     <label>الإضاءة<input id="light" type="range" min="-60" max="60" value="0"></label>
@@ -32,6 +31,8 @@
 
 <section id="docBox" hidden>
   <label>قياس المستمسك<select id="dsize"><option value="85.6,54">هوية / بطاقة 8.56×5.4</option><option value="125,88">جواز سفر 12.5×8.8</option></select></label>
+  <label>إزاحة الظهر أفقياً (مم، الموجب لليمين)<input id="offx" type="number" step="0.5" value="0"></label>
+  <label>إزاحة الظهر عمودياً (مم، الموجب للأسفل)<input id="offy" type="number" step="0.5" value="0"></label>
   <div id="docs"></div>
   <button class="btn" id="addDoc">أضف مستمسك</button>
 </section>
@@ -45,8 +46,8 @@
   <canvas id="ccv"></canvas>
   <button class="btn main" id="ok">قص</button> <button class="btn" id="cancel">إلغاء</button>
 </dialog>
-<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/selfie_segmentation.js"></script>
+<script src="lib/jspdf.umd.min.js"></script>
+<script src="lib/seg/selfie_segmentation.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

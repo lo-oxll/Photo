@@ -13,7 +13,7 @@ async function load(file) {
   finally { URL.revokeObjectURL(url); }
 }
 
-let mode = 'P', base = null, ox = 0, oy = 0, last = null, result = null;
+let mode = 'P', base = null, orig = null, ox = 0, oy = 0, last = null, result = null;
 const docs = [];
 
 /* ===== صور المعاملات ===== */
@@ -50,7 +50,7 @@ $('photo').onchange = async e => {
   if (!f) return;
   const c = await load(f);
   if (!c) return;
-  base = c; ox = oy = 0;
+  base = c; orig = canvas(c.width, c.height); orig.getContext('2d').drawImage(c, 0, 0); ox = oy = 0;
   $('zoom').value = 1; $('tilt').value = 0; $('light').value = 0; $('contrast').value = 1;
   $('editor').hidden = false; draw();
 };
@@ -59,10 +59,14 @@ $('photo').onchange = async e => {
 function move(e) {
   const r = cv.getBoundingClientRect(), k = cv.width / r.width;
   const x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k;
-  if ($('erase').checked) {
+  const tool = $('tool').value;
+  if (tool !== 'move') {
     const q = matrix.inverse().transformPoint({ x, y }), g = base.getContext('2d');
-    g.fillStyle = '#fff'; g.beginPath();
-    g.arc(q.x, q.y, cv.width * .04 / Math.hypot(matrix.a, matrix.b), 0, 7); g.fill();
+    g.save(); g.beginPath();
+    g.arc(q.x, q.y, cv.width * .04 / Math.hypot(matrix.a, matrix.b), 0, 7);
+    if (tool === 'erase') { g.fillStyle = '#fff'; g.fill(); }
+    else { g.clip(); g.drawImage(orig, 0, 0); }
+    g.restore();
   } else if (last) { ox += x - last[0]; oy += y - last[1]; }
   last = [x, y]; draw();
 }
@@ -70,21 +74,28 @@ cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); last = null; move(e
 cv.onpointermove = e => { if (cv.hasPointerCapture(e.pointerId)) move(e); };
 
 $('white').onclick = async () => {
-  const btn = $('white'), src = base;
+  const btn = $('white'), src = orig;
   btn.disabled = true; btn.textContent = 'جاري العزل…';
   try {
-    const seg = new SelfieSegmentation({ locateFile: f => 'https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/' + f });
+    const seg = new SelfieSegmentation({ locateFile: f => 'lib/seg/' + f });
     seg.setOptions({ modelSelection: 0 });
     let mask;
     seg.onResults(r => mask = r.segmentationMask);
     await seg.send({ image: src });
     const cut = canvas(src.width, src.height), g = cut.getContext('2d');
     g.drawImage(mask, 0, 0, cut.width, cut.height);
+    // تنعيم الحواف
+    const md = g.getImageData(0, 0, cut.width, cut.height);
+    for (let i = 3; i < md.data.length; i += 4) {
+      const t = Math.max(0, Math.min(1, (md.data[i] / 255 - .25) / .5));
+      md.data[i] = 255 * t * t * (3 - 2 * t);
+    }
+    g.putImageData(md, 0, 0);
     g.globalCompositeOperation = 'source-in'; g.drawImage(src, 0, 0);
     g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, cut.width, cut.height);
     g.globalCompositeOperation = 'source-over';
     base = cut; seg.close(); draw();
-  } catch { alert('تعذر عزل الخلفية، تأكد من الإنترنت.'); }
+  } catch { alert('تعذر عزل الخلفية. شغّل الأداة من start.bat'); }
   btn.disabled = false; btn.textContent = 'خلفية بيضاء';
 };
 
@@ -121,8 +132,38 @@ function openCrop(c, cb) {
   const s = Math.min(1, innerWidth * .82 / c.width, innerHeight * .6 / c.height);
   ccv.width = c.width * s; ccv.height = c.height * s;
   const a = ccv.width * .08, b = ccv.height * .08, X = ccv.width - a, Y = ccv.height - b;
-  pts = [[a, b], [X, b], [X, Y], [a, Y]];
+  pts = detect(c, ccv.width / c.width) || [[a, b], [X, b], [X, Y], [a, Y]];
   $('crop').showModal(); drawCrop();
+}
+// قص تلقائي: أكبر جسم يختلف لونه عن حواف الصورة
+function detect(c, s) {
+  const k = 300 / Math.max(c.width, c.height);
+  const t = canvas(Math.round(c.width * k), Math.round(c.height * k)), g = t.getContext('2d');
+  g.drawImage(c, 0, 0, t.width, t.height);
+  const W = t.width, H = t.height, d = g.getImageData(0, 0, W, H).data;
+  const edge = [[], [], []];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++)
+    if (x < 3 || y < 3 || x >= W - 3 || y >= H - 3) edge.forEach((a, n) => a.push(d[(y * W + x) * 4 + n]));
+  const bg = edge.map(a => a.sort((p, q) => p - q)[a.length >> 1]);
+  const on = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++)
+    on[i] = Math.hypot(d[i * 4] - bg[0], d[i * 4 + 1] - bg[1], d[i * 4 + 2] - bg[2]) > 38;
+  let best = [];
+  for (let i = 0; i < W * H; i++) {
+    if (!on[i]) continue;
+    const part = [i]; on[i] = 0;
+    for (let n = 0; n < part.length; n++) {
+      const p = part[n], x = p % W;
+      for (const q of [x ? p - 1 : -1, x < W - 1 ? p + 1 : -1, p - W, p + W])
+        if (q >= 0 && q < W * H && on[q]) { on[q] = 0; part.push(q); }
+    }
+    if (part.length > best.length) best = part;
+  }
+  if (best.length < W * H * .1 || best.length > W * H * .95) return null;
+  const xy = best.map(p => [p % W, Math.floor(p / W)]);
+  const far = f => xy.reduce((a, b) => f(b) > f(a) ? b : a);
+  return [far(p => -p[0] - p[1]), far(p => p[0] - p[1]), far(p => p[0] + p[1]), far(p => p[1] - p[0])]
+    .map(p => [p[0] / k * s, p[1] / k * s]);
 }
 function drawCrop() {
   cc.drawImage(src, 0, 0, ccv.width, ccv.height);
@@ -193,7 +234,7 @@ function layout() {
       pages.push(group.map((d, j) => ({ img: d.front, ...pos(j) })));
       // صفحة الظهر معكوسة أفقياً حتى يقع كل ظهر خلف وجهه
       if (all.some(d => d.back))
-        pages.push(group.map((d, j) => ({ img: d.back, x: pw - pos(j).x - w, y: pos(j).y })).filter(c => c.img));
+        pages.push(group.map((d, j) => ({ img: d.back, x: pw - pos(j).x - w + (+$('offx').value || 0), y: pos(j).y + (+$('offy').value || 0) })).filter(c => c.img));
     }
   }
   return { per, pages, pw, ph, w, h };
@@ -215,7 +256,7 @@ function update() {
 }
 
 $('pdf').onclick = () => {
-  if (!window.jspdf) return alert('مكتبة PDF لم تُحمّل، تأكد من الإنترنت.');
+  if (!window.jspdf) return alert('مكتبة PDF غير موجودة في مجلد lib');
   const { pages, pw, ph, w, h } = layout();
   const doc = new jspdf.jsPDF({ unit: 'mm', format: [pw, ph] });
   pages.forEach((cells, n) => {
@@ -235,4 +276,8 @@ $('tabP').onclick = () => setMode('P');
 $('tabD').onclick = () => setMode('D');
 $('paper').onchange = $('count').oninput = $('dsize').onchange = update;
 $('psize').onchange = draw;
+['offx', 'offy'].forEach(id => {
+  try { $(id).value = localStorage.getItem(id) || 0; } catch {}
+  $(id).oninput = () => { try { localStorage.setItem(id, $(id).value); } catch {} update(); };
+});
 docs.push({ copies: 1 }); renderDocs();
