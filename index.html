@@ -18,6 +18,7 @@
   <label class="btn">اختر الصورة<input id="photo" type="file" accept="image/*" hidden></label>
   <label>قياس الصورة<select id="psize"><option value="35,45">3.5×4.5</option><option value="30,40">3×4</option><option value="33,42">3.3×4.2</option><option value="40,60">4×6</option></select></label>
   <label>عدد الصور<input id="count" type="number" min="1" max="200" value="6"></label>
+  <label>سعر الصورة الواحدة (دينار)<input id="photoPrice" type="number" min="0" step="250"></label>
   <div id="editor" hidden>
     <canvas id="cv"></canvas>
     <button class="btn" id="white">خلفية بيضاء</button>
@@ -35,11 +36,15 @@
   <button class="btn" id="clear">مسح الكل</button>
   <label>إزاحة الظهر أفقياً (مم، الموجب لليمين)<input id="offx" type="number" step="0.5" value="0"></label>
   <label>إزاحة الظهر عمودياً (مم، الموجب للأسفل)<input id="offy" type="number" step="0.5" value="0"></label>
+  <label>وضع المسح<select id="scanmode"><option value="color">ألوان</option><option value="gray">رمادي</option><option value="bw">أسود وأبيض (للأوراق المكتوبة)</option></select></label>
+  <button class="btn" id="addSize">أضف قياساً باسمه</button> <button class="btn" id="delSize">احذف قياساً</button>
+  <label>سعر ورقة الاستنساخ (دينار)<input id="sheetPrice" type="number" min="0" step="250"></label>
   <div id="docs"></div>
   
 </section>
 
 <p id="info" role="status"></p>
+<p id="total"></p>
 <div id="options"></div>
 <div id="preview"></div>
 <button class="btn main" id="pdf">تنزيل PDF</button>

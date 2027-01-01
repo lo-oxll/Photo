@@ -102,13 +102,32 @@ $('white').onclick = async () => {
 
 
 /* ===== المستمسكات ===== */
-const SIZES = { id: ['هوية', 85.6, 54], pass: ['جواز', 125, 88], long: ['طويل', 200, 90], a5: ['A5', 148, 210], a4: ['A4', 210, 297], custom: ['قياس خاص', 100, 70] };
+const SIZES = {
+  id: ['البطاقة الوطنية / التموينية الإلكترونية', 85.6, 54], house: ['بطاقة السكن', 105, 75],
+  ration: ['التموينية الورقية', 280, 100], pass: ['جواز مغلق', 125, 88], passOpen: ['جواز مفتوح', 125, 176],
+  a4: ['وثيقة A4', 210, 297], custom: ['قياس خاص', 100, 70]
+};
+try { Object.assign(SIZES, JSON.parse(localStorage.getItem('sizes')) || {}); } catch {}
+const keep = () => { try { localStorage.setItem('sizes', JSON.stringify(Object.fromEntries(Object.entries(SIZES).filter(([k]) => k.startsWith('u_'))))); } catch {} };
+$('addSize').onclick = () => {
+  const name = (prompt('اسم المستمسك، مثل: بطاقة السكن') || '').trim();
+  if (!name) return;
+  const [w, h] = (prompt('العرض×الارتفاع بالمليمتر (قِسه بالمسطرة)') || '').split(/[x×*]/).map(Number);
+  if (!(w > 0 && h > 0)) return alert('اكتب القياس هكذا: 100x70');
+  SIZES['u_' + name] = [name, w, h]; keep(); renderDocs();
+};
+$('delSize').onclick = () => {
+  const name = (prompt('اسم القياس المراد حذفه') || '').trim();
+  if (!SIZES['u_' + name]) return alert('لا يوجد قياس محفوظ بهذا الاسم');
+  delete SIZES['u_' + name]; keep(); renderDocs();
+};
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const full = c => [[0, 0], [c.width, 0], [c.width, c.height], [0, c.height]];
-const guess = r => r > 1.9 ? 'long' : r > 1.5 || r < .66 ? 'id' : r >= 1 ? 'pass' : 'a4';
+const guess = r => r > 2.2 || r < .45 ? 'ration' : r > 1.5 || (r > .53 && r < .66) ? 'id' : r >= 1 ? 'house' : 'a4';
 
 // قص وتعديل منظور ثم تبييض كأنه ماسح ضوئي
 function scan(src, q, mw, mh) {
+  const look = $('scanmode').value;
   const k = Math.min(300 / 25.4, 2000 / Math.max(mw, mh)), W = Math.round(mw * k), H = Math.round(mh * k);
   const h = homography(q, W, H), sd = src.getContext('2d').getImageData(0, 0, src.width, src.height).data;
   const out = canvas(W, H), g = out.getContext('2d'), od = g.createImageData(W, H), hist = Array(256).fill(0);
@@ -124,12 +143,21 @@ function scan(src, q, mw, mh) {
   const lo = level(.01), hi = Math.max(lo + 80, level(.93));
   for (let i = 0; i < od.data.length; i += 4)
     for (let c = 0; c < 3; c++) od.data[i + c] = (od.data[i + c] - lo) * 255 / (hi - lo);
+  if (look !== 'color') for (let i = 0; i < od.data.length; i += 4) {
+    const p = od.data;
+    let v = .299 * p[i] + .587 * p[i + 1] + .114 * p[i + 2];
+    if (look === 'bw') v = v > 150 ? 255 : 0;
+    p[i] = p[i + 1] = p[i + 2] = v;
+  }
   g.putImageData(od, 0, 0);
   return out.toDataURL('image/jpeg', .92);
 }
 function apply(d, side) {
   const s = d[side];
-  s.url = scan(s.src, s.q, d.w, d.h);
+  let q = [...s.q];
+  if ((dist(q[0], q[3]) > dist(q[0], q[1])) !== d.h > d.w) q = [q[3], q[0], q[1], q[2]];
+  if (s.flip) q = [q[2], q[3], q[0], q[1]];
+  s.url = scan(s.src, q, d.w, d.h);
 }
 function setType(d, type, w, h) {
   const q = d.front.q, tall = dist(q[0], q[3]) > dist(q[0], q[1]);
@@ -163,6 +191,7 @@ async function addBatch(files, side) {
 ['front', 'back'].forEach(side => $(side + 's').onchange = async e => {
   const f = [...e.target.files]; e.target.value = ''; await addBatch(f, side);
 });
+$('scanmode').onchange = () => { docs.forEach(d => { apply(d, 'front'); if (d.back) apply(d, 'back'); }); renderDocs(); };
 $('clear').onclick = () => { docs.length = 0; renderDocs(); };
 
 function renderDocs() {
@@ -175,6 +204,20 @@ function renderDocs() {
         const i = new Image(); i.src = d[side].url; i.alt = 'تعديل القص'; b.append(i);
         b.onclick = () => openCrop(d, side);
       } else b.textContent = 'بلا ظهر';
+      if (side === 'back') {
+        b.draggable = !!d.back;
+        b.ondragstart = e => e.dataTransfer.setData('text/plain', 'back:' + n);
+        b.ondragover = e => e.preventDefault();
+        b.ondrop = e => {
+          e.preventDefault();
+          const [tag, from] = e.dataTransfer.getData('text/plain').split(':');
+          const o = tag === 'back' && docs[from];
+          if (!o || o === d) return;
+          [d.back, o.back] = [o.back, d.back];
+          [d, o].forEach(x => x.back && apply(x, 'back'));
+          renderDocs();
+        };
+      }
       row.append(b);
     });
     const sel = document.createElement('select');
@@ -189,8 +232,10 @@ function renderDocs() {
     num.onchange = () => { d.copies = Math.min(100, Math.max(1, +num.value || 1)); update(); };
     const btn = (t, fn) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = t; b.onclick = () => { fn(); renderDocs(); }; return b; };
     row.append(sel, num,
-      btn('بدّل الظهر مع التالي', () => { const o = docs[n + 1]; if (!o) return; [d.back, o.back] = [o.back, d.back]; [d, o].forEach(x => x.back && apply(x, 'back')); }),
-      btn('حذف', () => docs.splice(n, 1)));
+      btn('حذف', () => docs.splice(n, 1)),
+      btn('تدوير 90°', () => { [d.w, d.h] = [d.h, d.w]; apply(d, 'front'); if (d.back) apply(d, 'back'); }),
+      btn('اقلب الوجه 180°', () => { d.front.flip = !d.front.flip; apply(d, 'front'); }),
+      btn('اقلب الظهر 180°', () => { if (d.back) { d.back.flip = !d.back.flip; apply(d, 'back'); } }));
     return row;
   }));
   update();
@@ -282,12 +327,20 @@ $('cancel').onclick = () => $('crop').close();
 function pack(items, pw, ph, rotate) {
   const M = 4, G = 2, pages = [];
   for (const it of items) {
+    // وثيقة بحجم الورقة كاملة: صفحة مستقلة بدون تصغير
+    if (Math.abs(Math.min(it.w, it.h) - Math.min(pw, ph)) < 1 && Math.abs(Math.max(it.w, it.h) - Math.max(pw, ph)) < 1) {
+      const r = (it.w > it.h) !== (pw > ph) ? 1 : 0;
+      pages.push({ free: [], cells: [{ x: 0, y: 0, w: pw, h: ph, r, d: it }] });
+      continue;
+    }
+    // يُسمح بالتدوير دائماً إذا لم يدخل المستمسك بوضعه الأصلي
+    const turnable = rotate || it.w > pw - 2 * M || it.h > ph - 2 * M;
     const s = Math.min(1, Math.max(Math.min((pw - 2 * M) / it.w, (ph - 2 * M) / it.h),
-      rotate ? Math.min((pw - 2 * M) / it.h, (ph - 2 * M) / it.w) : 0));
+      turnable ? Math.min((pw - 2 * M) / it.h, (ph - 2 * M) / it.w) : 0));
     const w = it.w * s, h = it.h * s;
     const find = page => {
       for (const f of page.free.sort((a, b) => a.y - b.y || b.x - a.x))
-        for (const r of rotate ? [0, 1] : [0]) {
+        for (const r of turnable ? [0, 1] : [0]) {
           const cw = r ? h : w, ch = r ? w : h;
           if (cw <= f.w + .01 && ch <= f.h + .01) return { f, cw, ch, r };
         }
@@ -367,6 +420,10 @@ async function show() {
   await ready(pages);
   if (t !== ticket) return;
   $('info').textContent = pages.length ? note : '';
+  const sheets = mode === 'P' ? 0 : opts[chosen][1].length;
+  const qty = mode === 'P' ? pages.flat().length : sheets;
+  const price = +$(mode === 'P' ? 'photoPrice' : 'sheetPrice').value || 0;
+  $('total').textContent = qty && price ? `المبلغ: ${qty} × ${price.toLocaleString('en')} = ${(qty * price).toLocaleString('en')} دينار` : '';
   $('pdf').disabled = !pages.length;
   $('options').replaceChildren(...(mode === 'D' && docs.length ? opts : []).map(([name, p], i) => {
     const b = document.createElement('button');
@@ -424,3 +481,8 @@ $('psize').onchange = draw;
   $(id).oninput = () => { try { localStorage.setItem(id, $(id).value); } catch {} show(); };
 });
 renderDocs();
+['sheetPrice', 'photoPrice'].forEach(id => {
+  try { $(id).value = localStorage.getItem(id) || ''; } catch {}
+  $(id).oninput = () => { try { localStorage.setItem(id, $(id).value); } catch {} show(); };
+});
+show();
