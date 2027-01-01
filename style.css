@@ -47,3 +47,17 @@ dialog::backdrop{background:rgb(11 42 91/.65)}
  #printArea>div:last-child{break-after:auto}
  #printArea img{position:absolute}
 }
+body{overflow-x:hidden}
+.stage{position:sticky;top:0;z-index:5;background:var(--white);padding:6px 0;border-bottom:1px solid var(--line)}
+#frame{width:fit-content;margin:0 auto 8px}
+#frame #cv{width:auto;height:38vh;height:38svh}
+#overlay{width:calc(100% - 8px)}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);background:var(--soft);border-radius:10px;padding:3px;gap:3px}
+.tabs button{border:0;border-radius:8px;background:none;color:var(--ink);font:inherit;padding:8px 0}
+.tabs [aria-pressed=true]{background:var(--blue);color:var(--white);font-weight:700}
+.panel{min-height:34svh;padding-top:4px}
+.panel label{margin:6px 0;font-size:.9rem}
+.bar{display:flex;gap:6px}
+.bar .btn{flex:1;padding:8px 4px;font-size:.85rem}
+#suitList{display:flex;overflow-x:auto;max-height:none}
+#suitList button{flex:0 0 72px}

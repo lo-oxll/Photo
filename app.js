@@ -19,7 +19,7 @@ let chosen = 0, pick = null;
 
 /* ===== صور المعاملات ===== */
 const cv = $('cv'), ctx = cv.getContext('2d', { willReadFrequently: true });
-let matrix;
+let matrix, gain = [1, 1, 1];
 
 let pending = 0;
 // رسم واحد لكل إطار حتى لا يتقطع السحب
@@ -30,6 +30,7 @@ function paint() {
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
   if (!base) return update();
   const s = Math.max(cv.width / base.width, cv.height / base.height) * $('zoom').value;
+  ctx.imageSmoothingQuality = 'high';
   ctx.save();
   ctx.translate(cv.width / 2 + ox, cv.height / 2 + oy);
   ctx.rotate($('tilt').value * Math.PI / 180);
@@ -39,11 +40,13 @@ function paint() {
   ctx.drawImage(base, 0, 0);
   ctx.restore();
   const d = ctx.getImageData(0, 0, cv.width, cv.height), p = d.data;
-  const b = +$('light').value, c = +$('contrast').value;
+  const b = +$('light').value, c = +$('contrast').value, t = +($('warm')?.value || 0);
+  const add = [t, 0, -t];
   for (let i = 0; i < p.length; i += 4) for (let j = 0; j < 3; j++) {
     if (p[i] > 250 && p[i + 1] > 250 && p[i + 2] > 250) break; // يبقى الأبيض أبيض
-    p[i + j] = (p[i + j] - 128) * c + 128 + b;
+    p[i + j] = (p[i + j] * gain[j] - 128) * c + 128 + b + add[j];
   }
+  window.sharpen?.(p, cv.width, cv.height, +($('sharp')?.value || 0));
   ctx.putImageData(d, 0, 0);
   drawSuit(ctx, cv.width, cv.height);
   result = cv.toDataURL('image/jpeg', .95);
@@ -57,7 +60,7 @@ $('photo').onchange = async e => {
   if (!c) return;
   base = c; orig = canvas(c.width, c.height); orig.getContext('2d').drawImage(c, 0, 0); ox = oy = 0;
   $('zoom').value = 1; $('tilt').value = 0; $('light').value = 0; $('contrast').value = 1;
-  resetSuit();
+  resetSuit(); gain = [1, 1, 1];
   $('editor').hidden = false; draw();
 };
 ['zoom', 'tilt', 'light', 'contrast'].forEach(id => $(id).oninput = draw);
@@ -439,7 +442,7 @@ async function show() {
   if (t !== ticket) return;
   $('info').textContent = pages.length ? note : '';
     const qty = mode === 'P' ? pages.flat().length : docs.reduce((n, d) => n + d.copies, 0);
-  const price = +$(mode === 'P' ? 'photoPrice' : 'sheetPrice').value || 0;
+  const price = mode === 'P' ? 0 : +$('sheetPrice').value || 0;
   $('total').textContent = qty && price ? `المبلغ: ${qty} × ${price.toLocaleString('en')} = ${(qty * price).toLocaleString('en')} دينار` : '';
   $('pdf').disabled = !pages.length;
   $('options').replaceChildren(...(mode === 'D' && docs.length ? opts : []).map(([name, p], i) => {
@@ -481,7 +484,12 @@ $('pdf').onclick = async () => {
     if (n) doc.addPage([pw, ph]);
     cells.forEach(c => doc.addImage(c.img, 'JPEG', c.x, c.y, c.w, c.h));
   });
-  doc.save(mode === 'P' ? 'photos.pdf' : 'documents.pdf');
+  const name = mode === 'P' ? 'photos.pdf' : 'documents.pdf';
+  if (!window.showSaveFilePicker) return doc.save(name);
+  try {
+    const w = await (await showSaveFilePicker({ suggestedName: name })).createWritable();
+    await w.write(doc.output('blob')); await w.close();
+  } catch (e) { if (e.name !== 'AbortError') doc.save(name); }
 };
 function setMode(m) {
   mode = m;
@@ -498,7 +506,7 @@ $('psize').onchange = draw;
   $(id).oninput = () => { try { localStorage.setItem(id, $(id).value); } catch {} show(); };
 });
 renderDocs();
-['sheetPrice', 'photoPrice'].forEach(id => {
+['sheetPrice'].forEach(id => {
   try { $(id).value = localStorage.getItem(id) || ''; } catch {}
   $(id).oninput = () => { try { localStorage.setItem(id, $(id).value); } catch {} show(); };
 });

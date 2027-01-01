@@ -18,7 +18,6 @@
   <label class="btn" tabindex="0">اختر الصورة<input id="photo" type="file" accept="image/*" hidden></label>
   <label>قياس الصورة<select id="psize"><option value="35,45">3.5×4.5</option><option value="30,40">3×4</option><option value="33,42">3.3×4.2</option><option value="40,60">4×6</option></select></label>
   <label>عدد الصور<input id="count" type="number" min="1" max="200" value="6"></label>
-  <label>سعر الصورة الواحدة (دينار)<input id="photoPrice" type="number" min="0" step="250"></label>
   <div id="editor" hidden>
     <div id="frame"><canvas id="cv"></canvas>
       <svg id="overlay" viewBox="0 0 100 128" preserveAspectRatio="none" aria-hidden="true"><ellipse cx="50" cy="58" rx="27" ry="39"/><path d="M10 52H90M50 8V118"/></svg></div>
@@ -68,9 +67,11 @@
 <script src="lib/seg/selfie_segmentation.js"></script>
 <div id="printArea"></div>
 <style id="pageStyle"></style>
+<script src="lib/face/face_detection.js"></script>
 <script src="app.js"></script>
 <script src="suits.js"></script>
 <script src="extras.js"></script>
+<script src="ui.js"></script>
 <script>document.querySelectorAll('label.btn').forEach(l => l.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); l.querySelector('input').click(); } });</script>
 </body>
 </html>
