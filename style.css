@@ -35,3 +35,4 @@ dialog{background:#23262b;color:inherit;border:1px solid #777;border-radius:10px
  #printArea>div:last-child{break-after:auto}
  #printArea img{position:absolute}
 }
+.doc .slot.moving{border:3px solid #ffd54a}

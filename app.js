@@ -168,7 +168,7 @@ function setType(d, type, w, h) {
   apply(d, 'front'); if (d.back) apply(d, 'back');
 }
 async function addBatch(files, side) {
-  const list = [...files];
+  const list = [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   for (let n = 0; n < list.length; n++) {
     $('info').textContent = `جاري القص ${n + 1} من ${list.length}…`;
     const src = await load(list[n]);
@@ -205,6 +205,10 @@ function renderDocs() {
         b.onclick = () => openCrop(d, side);
       } else b.textContent = 'بلا ظهر';
       if (side === 'back') {
+        if (moving === d) b.classList.add('moving');
+        if (moving && moving !== d) b.onclick = () => { swapBacks(moving, d); moving = null; renderDocs(); };
+      }
+      if (side === 'back') {
         b.draggable = !!d.back;
         b.ondragstart = e => e.dataTransfer.setData('text/plain', 'back:' + n);
         b.ondragover = e => e.preventDefault();
@@ -213,9 +217,7 @@ function renderDocs() {
           const [tag, from] = e.dataTransfer.getData('text/plain').split(':');
           const o = tag === 'back' && docs[from];
           if (!o || o === d) return;
-          [d.back, o.back] = [o.back, d.back];
-          [d, o].forEach(x => x.back && apply(x, 'back'));
-          renderDocs();
+          swapBacks(o, d); moving = null; renderDocs();
         };
       }
       row.append(b);
@@ -232,6 +234,9 @@ function renderDocs() {
     num.onchange = () => { d.copies = Math.min(100, Math.max(1, +num.value || 1)); update(); };
     const btn = (t, fn) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = t; b.onclick = () => { fn(); renderDocs(); }; return b; };
     row.append(sel, num,
+      btn(moving === d ? 'إلغاء النقل' : 'انقل الظهر', () => { moving = moving === d ? null : d; }),
+      btn('الظهر للأعلى ↑', () => swapBacks(d, docs[n - 1])),
+      btn('الظهر للأسفل ↓', () => swapBacks(d, docs[n + 1])),
       btn('حذف', () => docs.splice(n, 1)),
       btn('تدوير 90°', () => { [d.w, d.h] = [d.h, d.w]; apply(d, 'front'); if (d.back) apply(d, 'back'); }),
       btn('اقلب الوجه 180°', () => { d.front.flip = !d.front.flip; apply(d, 'front'); }),
@@ -243,7 +248,13 @@ function renderDocs() {
 
 /* ===== تعديل القص يدوياً ===== */
 const ccv = $('ccv'), cc = ccv.getContext('2d');
-let src, pts, drag, editing, k;
+let src, pts, drag, editing, k, moving = null;
+// تبديل ظهر مستمسكين
+function swapBacks(a, b) {
+  if (!a || !b || a === b) return;
+  [a.back, b.back] = [b.back, a.back];
+  [a, b].forEach(x => x.back && apply(x, 'back'));
+}
 function openCrop(d, side) {
   editing = [d, side]; src = d[side].src;
   k = Math.min(1, innerWidth * .82 / src.width, innerHeight * .6 / src.height);
@@ -420,8 +431,7 @@ async function show() {
   await ready(pages);
   if (t !== ticket) return;
   $('info').textContent = pages.length ? note : '';
-  const sheets = mode === 'P' ? 0 : opts[chosen][1].length;
-  const qty = mode === 'P' ? pages.flat().length : sheets;
+    const qty = mode === 'P' ? pages.flat().length : docs.reduce((n, d) => n + d.copies, 0);
   const price = +$(mode === 'P' ? 'photoPrice' : 'sheetPrice').value || 0;
   $('total').textContent = qty && price ? `المبلغ: ${qty} × ${price.toLocaleString('en')} = ${(qty * price).toLocaleString('en')} دينار` : '';
   $('pdf').disabled = !pages.length;
