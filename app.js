@@ -21,7 +21,10 @@ let chosen = 0, pick = null;
 const cv = $('cv'), ctx = cv.getContext('2d', { willReadFrequently: true });
 let matrix;
 
-function draw() {
+let pending = 0;
+// رسم واحد لكل إطار حتى لا يتقطع السحب
+function draw() { if (!pending) pending = requestAnimationFrame(() => { pending = 0; paint(); }); }
+function paint() {
   const [w, h] = size('psize');
   cv.width = Math.round(w / 25.4 * 300); cv.height = Math.round(h / 25.4 * 300);
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
@@ -77,7 +80,8 @@ cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); last = null; move(e
 cv.onpointermove = e => { if (cv.hasPointerCapture(e.pointerId)) move(e); };
 
 $('white').onclick = async () => {
-  const btn = $('white'), src = orig;
+  const btn = $('white'), src = base, owner = orig;
+  if (!src) return;
   btn.disabled = true; btn.textContent = 'جاري العزل…';
   try {
     const seg = new SelfieSegmentation({ locateFile: f => 'lib/seg/' + f });
@@ -97,7 +101,8 @@ $('white').onclick = async () => {
     g.globalCompositeOperation = 'source-in'; g.drawImage(src, 0, 0);
     g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, cut.width, cut.height);
     g.globalCompositeOperation = 'source-over';
-    base = cut; seg.close(); draw();
+    seg.close();
+    if (owner === orig) { base = cut; draw(); } // تجاهل النتيجة إذا تغيرت الصورة
   } catch { alert('تعذر عزل الخلفية. شغّل الأداة من start.bat'); }
   btn.disabled = false; btn.textContent = 'خلفية بيضاء';
 };
@@ -121,7 +126,7 @@ $('addSize').onclick = () => {
 $('delSize').onclick = () => {
   const name = (prompt('اسم القياس المراد حذفه') || '').trim();
   if (!SIZES['u_' + name]) return alert('لا يوجد قياس محفوظ بهذا الاسم');
-  delete SIZES['u_' + name]; keep(); renderDocs();
+  delete SIZES['u_' + name]; docs.forEach(d => { if (d.type === 'u_' + name) d.type = 'custom'; }); keep(); renderDocs();
 };
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const full = c => [[0, 0], [c.width, 0], [c.width, c.height], [0, c.height]];
@@ -266,7 +271,7 @@ function openCrop(d, side) {
 }
 function drawCrop() {
   cc.drawImage(src, 0, 0, ccv.width, ccv.height);
-  cc.strokeStyle = cc.fillStyle = '#ffd54a'; cc.lineWidth = 2;
+  cc.strokeStyle = cc.fillStyle = '#1d4ed8'; cc.lineWidth = 2;
   cc.beginPath(); pts.forEach(p => cc.lineTo(...p)); cc.closePath(); cc.stroke();
   pts.forEach(p => { cc.beginPath(); cc.arc(...p, 9, 0, 7); cc.fill(); });
 }

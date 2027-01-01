@@ -13,7 +13,7 @@ while ($listener.IsListening) {
     $rel = [Uri]::UnescapeDataString($ctx.Request.Url.AbsolutePath).TrimStart('/')
     if (-not $rel) { $rel = 'index.html' }
     $file = [IO.Path]::GetFullPath((Join-Path $root $rel))
-    if ($file.StartsWith($root) -and (Test-Path $file -PathType Leaf)) {
+    if ($file.StartsWith($root + [IO.Path]::DirectorySeparatorChar) -and (Test-Path $file -PathType Leaf)) {
       $bytes = [IO.File]::ReadAllBytes($file)
       $type = $types[[IO.Path]::GetExtension($file)]
       if ($type) { $res.ContentType = $type }

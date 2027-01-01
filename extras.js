@@ -106,7 +106,10 @@ async function open_(s) {
 
 function wipe() {
   docs.length = 0; tray = []; base = orig = result = null;
-  $('editor').hidden = true; renderDocs();
+  $('editor').hidden = true; draw(); renderDocs();
+  // حفظ فوري حتى لا تبقى صور الزبون إذا أُغلق البرنامج
+  clearTimeout(timer);
+  store('readwrite', s => s.delete('job')).catch(() => alert('تعذر حذف الصور المحفوظة'));
 }
 $('wipe').onclick = () => { if (confirm('حذف كل صور الزبون؟')) wipe(); };
 
